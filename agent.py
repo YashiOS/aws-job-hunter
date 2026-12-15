@@ -1,6 +1,10 @@
 import boto3 
 from tools import search_remote_jobs
+from memory import save_history, get_history
 client = boto3.client("bedrock-runtime")
+
+MAX_STEPS = 5
+MAX_HISTORY = 10
 
 TOOL_CONFIG = {
     "tools": [
@@ -31,7 +35,6 @@ AVAILABLE_TOOLS = {
 
 SYSTEM_PROMPT = f"""
 You're an AI Agent. 
-If user will ask you to find any remote jobs across the worldwide or in any country you'll call the {TOOL_CONFIG} as a tool call.
 Don't search behind this tool call if user will ask about the remote job. 
 If user will ask something about anything other than you can call your LLM and can provide me the answer.
 
@@ -84,10 +87,11 @@ def run_tool(tool_use):
         }
     }
 
-def run_agent(query):
-    messages = [({"role": "user", "content": [{"text": query}]})]
-
-    for block in range(1,5):
+def run_agent(query, session_id):
+    user_msg = ({"role": "user", "content": [{"text": query}]})
+    history = get_history(session_id=session_id)
+    messages = history + [user_msg]
+    for step in range(MAX_STEPS):
         response = call_model(messages=messages)
         assisant_message = response["output"]["message"]
         messages.append(assisant_message)
@@ -102,13 +106,25 @@ def run_agent(query):
             messages.append({"role": "user", "content": tool_result})
             continue
 
-        return get_text(assisant_message)
+        reply = get_text(assisant_message)
+        new_history = history + [
+            user_msg,
+            {"role": "assistant", "content": [{"text": reply}]}
+        ]
+
+        save_history(session_id=session_id, messages=new_history[-MAX_HISTORY:])
+        return reply
 
     return "Stopped the loop"
 
 
 if __name__ == "__main__":
-    query = input("Ask anything>")
-    print("\n", run_agent(query=query))
+    session_id = input("Give session_id >")
+    while True:
+        query = input("You> ")
+        if query in ("exit", "quit"):
+            break
+        print("Agent>", run_agent(query=query, session_id=session_id))
+    
 
 
