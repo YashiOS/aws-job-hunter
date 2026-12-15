@@ -10,6 +10,7 @@ import {
   updateProfile,
 } from "firebase/auth";
 import { auth, googleProvider } from "./firebase.js";
+import { login as backendLogin } from "./api.js";
 
 const AuthContext = createContext(null);
 
@@ -20,8 +21,9 @@ const getToken = async () => {
   return auth.currentUser.getIdToken();
 };
 
-const toUser = (u) =>
+const toUser = (u, sessionId = null) =>
   u && {
+    sessionId,
     id: u.uid,
     name: u.displayName || u.email?.split("@")[0],
     email: u.email,
@@ -37,8 +39,22 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!auth) return;
-    return onAuthStateChanged(auth, (u) => {
-      setUser(toUser(u));
+    return onAuthStateChanged(auth, async (u) => {
+      if (!u) {
+        setUser(null);
+        setReady(true);
+        return;
+      }
+      // Firebase sign-in succeeded: register it with the backend (POST /auth/login).
+      let sessionId = null;
+      try {
+        const data = await backendLogin(await u.getIdToken());
+        sessionId = data.session_id;
+      } catch (err) {
+        console.error(err);
+      }
+      if (auth.currentUser?.uid !== u.uid) return; // signed out/switched meanwhile
+      setUser(toUser(u, sessionId));
       setReady(true);
     });
   }, []);
@@ -51,8 +67,9 @@ export function AuthProvider({ children }) {
     const { user: u } = await createUserWithEmailAndPassword(auth, email, password);
     if (name) {
       await updateProfile(u, { displayName: name });
-      await u.getIdToken(true); // new token carries the name to the backend
-      setUser(toUser(u));
+      // New token carries the name; log in again so the backend stores it.
+      const data = await backendLogin(await u.getIdToken(true)).catch((err) => console.error(err));
+      setUser(toUser(u, data?.session_id ?? null));
     }
     sendEmailVerification(u).catch(() => {});
   };

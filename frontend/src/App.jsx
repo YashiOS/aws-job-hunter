@@ -3,7 +3,7 @@ import Sidebar from "./components/Sidebar.jsx";
 import Message from "./components/Message.jsx";
 import Composer from "./components/Composer.jsx";
 import Welcome from "./components/Welcome.jsx";
-import { sendMessage, checkHealth } from "./api.js";
+import { sendMessage, checkHealth, login } from "./api.js";
 import { useAuth } from "./auth.jsx";
 
 const newId = () => crypto.randomUUID?.() ?? String(Date.now() + Math.random());
@@ -45,6 +45,19 @@ export default function App() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [active.messages.length, loading]);
 
+  // Each chat keeps its own backend session (saved with the chat, so memory survives reloads).
+  // A chat without one takes the session opened at sign-in, if no chat has used it yet;
+  // otherwise a new session is opened through /auth/login.
+  async function sessionFor(chat, token) {
+    if (chat.sessionId) return chat.sessionId;
+    let sessionId = user.sessionId;
+    if (!sessionId || chats.some((c) => c.sessionId === sessionId)) {
+      sessionId = (await login(token)).session_id;
+    }
+    updateChat(chat.id, (c) => ({ ...c, sessionId }));
+    return sessionId;
+  }
+
   const updateChat = (id, fn) => setChats((cs) => cs.map((c) => (c.id === id ? fn(c) : c)));
 
   async function handleSend(text) {
@@ -57,7 +70,9 @@ export default function App() {
     }));
     setPendingChatId(chatId);
     try {
-      const reply = await sendMessage(text);
+      const token = await user.getToken();
+      const sessionId = await sessionFor(active, token);
+      const reply = await sendMessage(text, sessionId, token);
       updateChat(chatId, (c) => ({
         ...c,
         messages: [...c.messages, { id: newId(), role: "assistant", content: reply, time: Date.now() }],
