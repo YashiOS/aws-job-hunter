@@ -8,4 +8,4 @@ def health_check():
 
 @app.post("/chat")
 def chat_agent(message:str):
-    return run_agent(query=message)
+    return run_agent(query=message, session_id=985698)
