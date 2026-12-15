@@ -1,0 +1,52 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Parameters:
+  DbHost:
+    Type: String
+  RedisUrl:
+    Type: String
+    NoEcho: true
+  FirebaseProjectId:
+    Type: String
+Resources:
+  JobAgentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: JobAgentFunction
+      Handler: main.handler
+      Runtime: python3.13
+      Architectures:
+      - arm64
+      Timeout: 60
+      MemorySize: 512
+      Environment:
+        Variables:
+          DB_HOST:
+            Ref: DbHost
+          REDIS_URL:
+            Ref: RedisUrl
+          FIREBASE_PROJECT_ID:
+            Ref: FirebaseProjectId
+      Policies:
+      - Statement:
+        - Effect: Allow
+          Action:
+          - bedrock:InvokeModel
+          - bedrock:InvokeModelWithResponseStream
+          Resource: '*'
+        - Effect: Allow
+          Action: rds-db:connect
+          Resource:
+            Fn::Sub: arn:aws:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:*/postgres
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            Path: /{proxy+}
+            Method: ANY
+    Metadata:
+      SamResourceId: JobAgentFunction
+Outputs:
+  ApiUrl:
+    Value:
+      Fn::Sub: https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com

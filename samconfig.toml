@@ -1,0 +1,15 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "Job-Hunter-AI"
+resolve_s3 = true
+s3_prefix = "Job-Hunter-AI"
+region = "ap-south-1"
+profile = "deploy"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "DbHost=\"database-2.cluster-cxeocws2sxnr.ap-south-1.rds.amazonaws.com\" FirebaseProjectId=\"job-hunter-ai-c2fe8\""
+image_repositories = []
+
+[default.global.parameters]
+region = "ap-south-1"
